@@ -47,6 +47,12 @@ Desktop, File Desk, Docs, Sheets, Present, Mailroom, Web Desk, System Lab, 8 pra
 (including the Digital Workday Challenge) in Demonstration, Guided, Practice and Assessment modes,
 portfolio, instructor review, rule-based instructor with optional Ollama.
 
+## Season 2027
+17 missions: 8 core, plus one that opens each month (season.js, `opens:'YYYY-MM'`; the first is open now,
+then January to August 2027). An instructor PIN can open them all. Proving all 17 earns the Season Seal.
+Proofprint (forge.js) draws each learner's results as a 3D woven form. Daily drill: five questions made
+from the date. Locks use the device clock. November 2027 is left free for a new feature.
+
 ## Not built yet (from the master prompt)
 - Server, logins, institutions, courses and instructor-authored assessments
 - Tamper-proof records: everything is stored on the learner's device

@@ -1,5 +1,6 @@
 'use strict';
 const PASS=80,VERSION_T=1;
+const DUE=(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth()+1,15).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});})();
 /* ---------- seeded workspace ---------- */
 function newWorkspace(){
   const ws={nodes:{root:{id:'root',p:null,name:'Home',type:'dir',m:Date.now()}},flags:{},mail:{folders:['Inbox','Sent','Archive','Suspicious'],list:[]}};
@@ -97,17 +98,17 @@ const TASKS=[
   ['Inside it, create the four subfolders.',()=>{const c=at('CLIENT RECORDS');Object.keys(SUBS).forEach(n=>FS.dir(c.id,n));showDir(c.id);}],
   ['Move each file from Downloads with ⋮ → Move to…',()=>{for(const[d,f]of Object.entries(SUBS))FS.move(at('Downloads/'+f).id,at('CLIENT RECORDS/'+d).id);showDir(at('CLIENT RECORDS/INVOICES').id);}]]},
 {id:'letter',app:'docs',title:'Business letter',
- brief:'Write a letter to Mrs Dlamini confirming delivery on 15 January 2027. Use a Heading 1 or 2 "Delivery Confirmation", start "Dear Mrs Dlamini", make the date bold, end "Yours sincerely", at least 30 words. Save as Dlamini Letter.pdoc in Documents.',
+ brief:'Write a letter to Mrs Dlamini confirming delivery on '+DUE+'. Use a Heading 1 or 2 "Delivery Confirmation", start "Dear Mrs Dlamini", make the date bold, end "Yours sincerely", at least 30 words. Save as Dlamini Letter.pdoc in Documents.',
  concept:'A business letter has a clear subject, a greeting, a short body and a sign-off.',
  criteria:[
   crit('Saved as Dlamini Letter.pdoc in Documents',15,()=>at('Documents/Dlamini Letter.pdoc')?.kind==='doc','Press Save, type the name and pick the Documents folder.',true),
   crit('Heading "Delivery Confirmation"',20,()=>[...domOf(at('Documents/Dlamini Letter.pdoc')?.data?.html).querySelectorAll('h1,h2')].some(e=>/delivery confirmation/i.test(e.textContent)),'Type the heading, then choose Style → Heading 1.'),
   crit('Greeting "Dear Mrs Dlamini"',15,()=>/dear mrs\.? dlamini/i.test(textOf(at('Documents/Dlamini Letter.pdoc')?.data?.html)),'Start the body with the greeting.'),
-  crit('Delivery date in bold',20,()=>[...domOf(at('Documents/Dlamini Letter.pdoc')?.data?.html).querySelectorAll('b,strong,[style*="bold"],[style*="font-weight: 700"],[style*="font-weight:700"]')].some(e=>/15 january 2027/i.test(e.textContent)),'Select the date, then press B.'),
+  crit('Delivery date in bold',20,()=>[...domOf(at('Documents/Dlamini Letter.pdoc')?.data?.html).querySelectorAll('b,strong,[style*="bold"],[style*="font-weight: 700"],[style*="font-weight:700"]')].some(e=>e.textContent.replace(/\s+/g,' ').toLowerCase().includes(DUE.toLowerCase())),'Select the date, then press B.'),
   crit('Sign-off "Yours sincerely"',15,()=>/yours sincerely/i.test(textOf(at('Documents/Dlamini Letter.pdoc')?.data?.html)),'Close the letter politely.'),
   crit('At least 30 words',15,()=>words(textOf(at('Documents/Dlamini Letter.pdoc')?.data?.html))>=30,'Explain what will be delivered and when.')],
  demo:[['Open Docs for a new letter.',()=>show_('docs',null)],
-  ['Write the heading, greeting, body with a bold date, and sign-off. Save it to Documents.',()=>{const f=demoDoc(at('Documents').id,'Dlamini Letter.pdoc',{...newDoc(),html:'<h1>Delivery Confirmation</h1><p>Dear Mrs Dlamini</p><p>Thank you for your order. We are pleased to confirm that your equipment will be delivered to your office on <b>15 January 2027</b> between nine and twelve. Please have someone available to sign for it.</p><p>Yours sincerely<br>PixelProTech Training Office</p>'});show_('docs',f.id);}]]},
+  ['Write the heading, greeting, body with a bold date, and sign-off. Save it to Documents.',()=>{const f=demoDoc(at('Documents').id,'Dlamini Letter.pdoc',{...newDoc(),html:'<h1>Delivery Confirmation</h1><p>Dear Mrs Dlamini</p><p>Thank you for your order. We are pleased to confirm that your equipment will be delivered to your office on <b>'+DUE+'</b> between nine and twelve. Please have someone available to sign for it.</p><p>Yours sincerely<br>PixelProTech Training Office</p>'});show_('docs',f.id);}]]},
 {id:'sales',app:'sheets',title:'Sales sheet with VAT',
  brief:'Open Documents / Sales.psheet. Put formulas in D2:D4 (quantity × price), D6 (subtotal), D7 (15% VAT), D8 (total) and D9 (highest line). Format D2:D9 as Rand. Make a chart of items and totals (select A2:D4, then Chart). Save.',
  concept:'Formulas start with =. Cell references make results update when the data changes.',
@@ -225,6 +226,7 @@ function record(extra){
 }
 async function start(id,mode){
   const t=taskBy(id);
+  if(!isOpen(t))return note('This mission opens in '+opensText(t));
   if(S.active&&!await modal('Leave the current task?',h('p',null,'Your unsubmitted attempt will be closed.'),'Leave'))return;
   if(S.active)quit();
   stopDemo();
@@ -296,11 +298,15 @@ function instructor(){
 
 /* ---------- Training, Portfolio, Settings ---------- */
 APPS.learn={name:'Training',glyph:'★',render(root){
-  const nextT=TASKS.find(t=>!passed(t.id,'assessment'));
+  const nextT=TASKS.find(t=>isOpen(t)&&!passed(t.id,'assessment'));
   root.append(h('div',{class:'scroll'},h('h2',null,'Don’t tell us you know computers. Show us what you can do with them.'),
-    h('p',{class:'mute'},nextT?'Recommended next: '+nextT.title:'All tasks passed independently.'),
-    TASKS.map(t=>h('div',{class:'panel'},h('b',null,t.title),h('div',{class:passed(t.id,'assessment')?'pass':'mute'},level(t.id)),h('small',{class:'mute'},`${taskState(t.id).status} · attempts: ${taskState(t.id).attempts}`),h('p',null,t.brief),
-      h('div',{class:'btns'},[['demo','Demonstration'],['guided','Guided'],['practice','Practice'],['assessment','Assessment']].map(([m,l])=>btn(l,()=>start(t.id,m),m==='assessment'?'violet':'')))))));
+    h('p',{class:'mute'},nextT?'Recommended next: '+nextT.title:'Every open mission passed independently.'),
+    TASKS.map(t=>!isOpen(t)?h('div',{class:'panel locked'},h('b',null,t.title),h('small',null,'Opens '+opensText(t))):h('div',{class:'panel'},h('b',null,t.title),h('div',{class:passed(t.id,'assessment')?'pass':'mute'},level(t.id)),h('small',{class:'mute'},`${taskState(t.id).status} · attempts: ${taskState(t.id).attempts}`),h('p',null,t.brief),
+      h('div',{class:'btns'},[['demo','Demonstration'],['guided','Guided'],['practice','Practice'],['assessment','Assessment']].map(([m,l])=>btn(l,()=>start(t.id,m),m==='assessment'?'violet':''))))),
+    !S.allOpen&&TASKS.some(t=>!isOpen(t))?btn('Instructor: open all missions now',async()=>{
+      if(!S.pin)return note('Set an instructor PIN in Settings first');
+      const p=await ask('Instructor PIN');if(p===null)return;if(await hash(p)!==S.pin)return note('Wrong PIN');
+      S.allOpen=true;save();draw('learn');drawDesk();}):null));
 }};
 const when=t=>new Date(t).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'});
 const workSummary=ws=>{const saved=WS;WS=ws;const out=[...FS.live().filter(x=>x.id!=='root').map(x=>FS.path(x.id)),...ws.mail.list.filter(m=>m.box==='Sent').map(m=>`Sent → ${m.to}: ${m.subject}`)];WS=saved;return out.sort();};
@@ -384,7 +390,7 @@ addEventListener('popstate',()=>{
   if(dlg.open)dlg.close();else if(open){open.el.style.display='none';drawDock();}else return history.back();
   history.pushState({pps:1},'');
 });
-(async function boot(){
+async function boot(){
   try{
     META=await DB.get('meta');
     if(!META){META={list:[{id:uid(),name:'Learner'}],current:null};META.current=META.list[0].id;}
@@ -394,4 +400,4 @@ addEventListener('popstate',()=>{
   if(!history.state?.pps)history.pushState({pps:1},'');
   if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js');
   document.body.dataset.ready='1';
-})();
+}

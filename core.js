@@ -252,14 +252,15 @@ const ICONS={
   settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
 };
 function hero(){
-  const done=TASKS.filter(t=>passed(t.id,'assessment')).length,next=TASKS.find(t=>!passed(t.id,'assessment')),hr=new Date().getHours();
+  const open=TASKS.filter(isOpen),done=TASKS.filter(t=>passed(t.id,'assessment')).length,next=open.find(t=>!passed(t.id,'assessment')),soon=TASKS.find(t=>!isOpen(t));
+  const today=S.drill?.days?.[dayKey()],all=done===TASKS.length;
   return h('section',{class:'hero'},
-    h('div',{class:'tiles','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i')),
-    h('small',null,hr<12?'Good morning':hr<18?'Good afternoon':'Good evening'),
-    h('h1',null,S.name),
-    h('p',null,next?'Next: '+next.title:'Every task passed. Excellent work.'),
-    h('div',{class:'meter',role:'img','aria-label':`${done} of ${TASKS.length} tasks passed`},h('b',{style:`width:${done/TASKS.length*100}%`})),
-    h('div',{class:'herofoot'},h('small',null,`${done} of ${TASKS.length} skills proven`),btn('Continue →',()=>openApp('learn'),'primary')));
+    h('div',{class:'herohead'},h('small',null,'PROOFPRINT'),h('h1',null,S.name)),
+    proofprint(),
+    h('p',{class:'count'},h('b',null,done),` of ${TASKS.length} skills proven`+(all?' · SEASON SEAL EARNED':'')),
+    h('p',null,next?'Next: '+next.title:'Every open mission is proven.',soon?h('small',null,` New mission: ${opensText(soon)}.`):null),
+    h('div',{class:'btns'},btn('Continue →',()=>openApp('learn'),'primary'),
+      btn(today==null?'Daily drill':`Drill ${today}/5 · ${streak()} day${streak()===1?'':'s'}`,openDrill,'violet'),btn('Share my print',shareProofprint)));
 }
 function drawDesk(){
   if(!S)return;

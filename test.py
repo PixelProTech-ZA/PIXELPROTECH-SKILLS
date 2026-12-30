@@ -29,6 +29,7 @@ with sync_playwright() as p:
     R="()=>{const r=assess(TASKS[0]);return r}"
     def run(js): return pg.evaluate("()=>{useWS(newWorkspace());const t=TASKS[0];"+js+";const r=assess(t);useWS(S.free);return r}")
     solve="t.demo.forEach(s=>s[1]());closeAll()"
+    check('every mission has a passing solution',len(res)==17)
     r=run("0"); check('ten checks, none credited at start',len(r['items'])==10 and not any(c['ok'] for c in r['items']) and r['status']=='NOT_STARTED')
     r=run(solve); check('all ten verified',sum(c['ok'] for c in r['items'])==10 and r['status']=='COMPLETED')
     r=run("FS.add('root','INVOICES','dir')"); check('wrong folder place named',r['items'][1]['status']=='INCORRECT' and 'Wrong place' in r['items'][1]['actual'])
@@ -67,6 +68,11 @@ with sync_playwright() as p:
     for app in pg.evaluate("Object.keys(APPS)"):
         pg.evaluate(f"closeAll();openApp('{app}')")
         check(app+' opens without sideways page scroll',pg.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+    pg.evaluate("closeAll();drawDesk()")
+    with pg.expect_download() as dl: pg.get_by_role('button',name='Share my print').click()
+    check('Proofprint saves as a real PNG',open(dl.value.path(),'rb').read(8)==b'\x89PNG\r\n\x1a\n')
+    check('drill: 1000 days of valid questions',pg.evaluate("""()=>{for(let i=0;i<1000;i++)for(const q of drillFor(dayKey(new Date(2027,0,1+i))))if(new Set(q.options).size!==4||q.options.filter(o=>o===q.right).length!==1)return false;return true}"""))
+    check('drill: a 0/5 day still counts',pg.evaluate("()=>{S.drill={days:{[dayKey()]:0}};const n=streak();delete S.drill;return n===1}"))
     pg.evaluate("navigator.serviceWorker.ready"); pg.wait_for_timeout(800); ctx.set_offline(True); pg.reload(); pg.wait_for_selector('body[data-ready]')
     check('works offline',True)
     ctx.set_offline(False)
