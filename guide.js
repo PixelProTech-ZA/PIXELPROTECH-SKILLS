@@ -12,5 +12,5 @@ function openGuide(){
   modal('Guide',h('div',null,h('div',{class:'btns',style:'flex-wrap:wrap'},GUIDE.map(([t,a])=>btn(t,()=>{out.textContent=a;}))),out),'Close');
 }
 const gb=btn('? Guide',openGuide,'primary');
-gb.style.cssText='position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:50';
+gb.style.cssText='position:fixed;right:16px;bottom:calc(160px + env(safe-area-inset-bottom,0px));z-index:50';
 document.body.append(gb);

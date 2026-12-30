@@ -67,7 +67,7 @@ const DB={
 let S=null;           // current learner record
 let WS=null;          // workspace in use (free, task attempt or demo)
 let saveT;
-function save(){clearTimeout(saveT);saveT=setTimeout(flush,250);}
+function save(){clearTimeout(saveT);saveT=setTimeout(flush,250);dispatchEvent(new Event('pps-change'));}
 function flush(){clearTimeout(saveT);if(!S)return;return DB.set('learner:'+S.id,S).catch(()=>note('Could not save: device storage may be full.'));}
 addEventListener('pagehide',flush);
 document.addEventListener('visibilitychange',()=>document.hidden&&flush());

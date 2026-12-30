@@ -38,18 +38,60 @@ const show_=(app,arg)=>{closeAll();openApp(app,arg);};
 const showDir=id=>{show_('files');WINS.files.state.dir=id;draw('files');};
 const demoDoc=(folder,name,d)=>{const f=FS.write(folder,name,d);f.kind='doc';return f;};
 
+/* ---------- client records checks: expected v actual, read from the real workspace ---------- */
+const norm=n=>n.toLowerCase().replace(/ \(\d+\)/,'').replace(/[^a-z0-9.]/g,'');
+function near(a,b){ // at most 2 letters different
+  a=norm(a);b=norm(b);let p=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c;}
+  return p[b.length]<=2;
+}
+const home=()=>WS.nodes.root,records=()=>exact(home(),'CLIENT RECORDS');
+const dirAt=(p,n)=>{const x=exact(p,n);return x?.type==='dir'?x:undefined;};
+function folderCheck(name,parent,hint){
+  const want=`Home / ${parent?parent+' / ':''}${name}`,get=()=>dirAt(parent?records():home(),name);
+  return{...crit(`Folder ${name} in ${parent||'Home'}`,10,()=>!!get(),hint,true),expected:want,actual:()=>{
+    if(get())return{text:want};
+    const x=FS.live().find(x=>x.type==='dir'&&x.id!=='root'&&x.name===name);
+    if(x)return{text:'Wrong place: '+FS.path(x.id),wrong:true};
+    const y=FS.live().find(x=>x.type==='dir'&&!['root',...Object.keys(SUBS),'CLIENT RECORDS'].includes(x.id==='root'?'root':x.name)&&near(x.name,name));
+    return y?{text:'Spelling or capitals: '+FS.path(y.id),wrong:true}:{text:'Missing'};
+  }};
+}
+const copies=file=>FS.live().filter(x=>x.type==='file'&&norm(x.name)===norm(file));
+function fileCheck(file,dir){
+  const want=`Home / CLIENT RECORDS / ${dir} / ${file}`,get=()=>{const x=exact(dirAt(records(),dir),file);return x?.type==='file'?x:undefined;};
+  return{...crit(`${file} is in ${dir}`,10,()=>!!get(),`Use ⋮ on ${file}, then Move to…`,true),expected:want,actual:()=>{
+    if(get())return{text:want};
+    const all=copies(file);
+    if(!all.length){const y=FS.live().find(x=>x.type==='file'&&near(x.name,file));return y?{text:'Spelling: '+FS.path(y.id),wrong:true}:{text:'Missing'};}
+    const untouched=all.length===1&&all[0].p===exact(home(),'Downloads')?.id&&all[0].name===file;
+    return{text:(untouched?'Not moved yet: ':'Wrong place or name: ')+all.map(x=>FS.path(x.id)).join('; '),wrong:!untouched};
+  }};
+}
+function dupCheck(){
+  const files=()=>Object.values(SUBS);
+  return{...crit('One copy of each file, filed in CLIENT RECORDS',10,()=>files().every(f=>{const a=copies(f);return a.length===1&&records()&&FS.inside(a[0].id,records().id);}),'Delete extra copies. Move, do not copy.',true),
+    expected:'Exactly one copy of each of the four files, inside CLIENT RECORDS',actual:()=>{
+      const d=files().filter(f=>copies(f).length>1),gone=files().filter(f=>!copies(f).length);
+      if(d.length)return{text:'Duplicates: '+d.map(f=>copies(f).map(x=>FS.path(x.id)).join('; ')).join('; '),wrong:true};
+      if(gone.length)return{text:'Missing: '+gone.join(', '),wrong:true};
+      const out=files().filter(f=>!(records()&&FS.inside(copies(f)[0].id,records().id)));
+      return{text:out.length?'Not filed yet: '+out.join(', '):'One copy of each, all filed'};
+    }};
+}
+
 /* ---------- tasks ---------- */
 const SUBS={INVOICES:'invoice-1042.txt',QUOTATIONS:'quote-Dlamini.txt',REPORTS:'monthly-report.txt','CUSTOMER INFORMATION':'customer-Dlamini.txt'};
 const exact=(p,n)=>p&&FS.kids(p.id).find(x=>x.name===n);
 const TASKS=[
-{id:'folders',app:'files',title:'Organise client records',
+{id:'folders',version:2,app:'files',title:'Organise client records',
  brief:'In Home, create the folder CLIENT RECORDS with INVOICES, QUOTATIONS, REPORTS and CUSTOMER INFORMATION inside it. Move the four files from Downloads into the matching folders. Use capitals exactly. No copies.',
  concept:'A folder groups related files. Move keeps one copy in a new place; Copy makes a second one.',
  criteria:[
-  crit('CLIENT RECORDS exists in Home',10,()=>!!exact(WS.nodes.root,'CLIENT RECORDS'),'Open File Desk at Home and use + Folder.',true),
-  crit('Four correctly named subfolders',20,()=>Object.keys(SUBS).every(n=>exact(exact(WS.nodes.root,'CLIENT RECORDS'),n)?.type==='dir'),'Open CLIENT RECORDS first, then create each folder inside it.'),
-  ...Object.entries(SUBS).map(([dir,file])=>crit(`${file} is in ${dir}`,15,()=>!!exact(exact(exact(WS.nodes.root,'CLIENT RECORDS'),dir),file),`Use ⋮ on ${file}, then Move to…`)),
-  crit('No duplicate copies',10,()=>Object.values(SUBS).every(f=>FS.live().filter(x=>x.type==='file'&&x.name.replace(/ \(\d+\)/,'')===f).length===1),'Delete extra copies. Move, do not copy.')],
+  folderCheck('CLIENT RECORDS',null,'Open File Desk at Home and use + Folder.'),
+  ...Object.keys(SUBS).map(n=>folderCheck(n,'CLIENT RECORDS','Open CLIENT RECORDS, then use + Folder.')),
+  ...Object.entries(SUBS).map(([dir,file])=>fileCheck(file,dir)),
+  dupCheck()],
  demo:[['Open File Desk and go to Home.',()=>showDir('root')],
   ['Use + Folder to create CLIENT RECORDS.',()=>showDir(FS.dir('root','CLIENT RECORDS').id)],
   ['Inside it, create the four subfolders.',()=>{const c=at('CLIENT RECORDS');Object.keys(SUBS).forEach(n=>FS.dir(c.id,n));showDir(c.id);}],
@@ -61,7 +103,7 @@ const TASKS=[
   crit('Saved as Dlamini Letter.pdoc in Documents',15,()=>at('Documents/Dlamini Letter.pdoc')?.kind==='doc','Press Save, type the name and pick the Documents folder.',true),
   crit('Heading "Delivery Confirmation"',20,()=>[...domOf(at('Documents/Dlamini Letter.pdoc')?.data?.html).querySelectorAll('h1,h2')].some(e=>/delivery confirmation/i.test(e.textContent)),'Type the heading, then choose Style → Heading 1.'),
   crit('Greeting "Dear Mrs Dlamini"',15,()=>/dear mrs\.? dlamini/i.test(textOf(at('Documents/Dlamini Letter.pdoc')?.data?.html)),'Start the body with the greeting.'),
-  crit('Delivery date in bold',20,()=>[...domOf(at('Documents/Dlamini Letter.pdoc')?.data?.html).querySelectorAll('b,strong,[style*="bold"]')].some(e=>/15 january 2027/i.test(e.textContent)),'Select the date, then press B.'),
+  crit('Delivery date in bold',20,()=>[...domOf(at('Documents/Dlamini Letter.pdoc')?.data?.html).querySelectorAll('b,strong,[style*="bold"],[style*="font-weight: 700"],[style*="font-weight:700"]')].some(e=>/15 january 2027/i.test(e.textContent)),'Select the date, then press B.'),
   crit('Sign-off "Yours sincerely"',15,()=>/yours sincerely/i.test(textOf(at('Documents/Dlamini Letter.pdoc')?.data?.html)),'Close the letter politely.'),
   crit('At least 30 words',15,()=>words(textOf(at('Documents/Dlamini Letter.pdoc')?.data?.html))>=30,'Explain what will be delivered and when.')],
  demo:[['Open Docs for a new letter.',()=>show_('docs',null)],
@@ -108,7 +150,7 @@ const TASKS=[
  concept:'Warning signs: urgency, threats, strange domains, spelling mistakes, and requests for passwords.',
  criteria:[
   crit('Scam message moved to Suspicious',45,()=>WS.mail.list.some(m=>m.from.includes('verify.win')&&m.box==='Suspicious'),'Look closely at who sent each message.',true),
-  crit('Genuine messages left alone',15,()=>WS.mail.list.filter(m=>m.from==='manager@training.local').every(m=>m.box!=='Suspicious'),'Only report the scam.'),
+  crit('Genuine messages left alone',15,()=>WS.mail.list.some(m=>m.from.includes('verify.win')&&m.box==='Suspicious')&&WS.mail.list.filter(m=>m.from==='manager@training.local').every(m=>m.box!=='Suspicious'),'Only report the scam.'),
   crit('Names two warning signs (keyword check — instructor should review)',40,()=>{const t=WS.mail.list.find(m=>m.from.includes('verify.win'))?.report||'';return [/urgen|hurry|hour|rush/i,/threat|clos|suspend/i,/domain|address|sender|\.win/i,/spell|acount|mistake/i,/password|pin/i,/link|url/i].filter(r=>r.test(t)).length>=2;},'Think about the sender, the tone, the spelling and what it asks for.')],
  demo:[['Find the message with a strange sender address.',()=>show_('mail')],
   ['Report it and explain the signs.',()=>{const m=WS.mail.list.find(m=>m.from.includes('verify.win'));m.box='Suspicious';m.report='Urgent threat to close the account, strange sender domain, spelling mistake, asks for a password.';show_('mail');WINS.mail.state.box='Suspicious';draw('mail');}]]},
@@ -144,21 +186,42 @@ const taskBy=id=>TASKS.find(t=>t.id===id);
 
 /* ---------- assessment engine ---------- */
 function assess(task){
-  const items=task.criteria.map(c=>{let ok=false;try{ok=!!c.test();}catch{ok=false;}return{label:c.label,points:c.points,ok,hint:c.hint,critical:!!c.critical};});
+  const items=task.criteria.map(c=>{let ok=false,a;try{ok=!!c.test();a=c.actual?.();}catch{ok=false;}
+    return{label:c.label,points:c.points,ok,hint:c.hint,critical:!!c.critical,status:ok?'COMPLETED':a?.wrong?'INCORRECT':'NOT_STARTED',expected:c.expected,actual:a?.text};});
   const max=items.reduce((a,c)=>a+c.points,0),got=items.reduce((a,c)=>a+(c.ok?c.points:0),0);
   const score=Math.round(got/max*100);
-  return{items,score,pass:score>=PASS&&items.every(c=>c.ok||!c.critical)};
+  const status=items.every(c=>c.ok)?'COMPLETED':items.some(c=>c.status==='INCORRECT')?'INCORRECT':items.some(c=>c.ok)?'IN_PROGRESS':'NOT_STARTED';
+  return{items,score,status,pass:score>=PASS&&items.every(c=>c.ok||!c.critical)};
 }
 const finalResult=r=>r.reviews.at(-1)?.result??(r.abandoned?'Abandoned':r.pass?'Pass':'Not yet');
 const passed=(task,mode)=>S.records.some(r=>r.task===task&&r.mode===mode&&finalResult(r)==='Pass');
 function level(t){return passed(t,'assessment')?'Independently competent':passed(t,'practice')?'Task completed':passed(t,'guided')?'Guided ability':S.watched[t]?'Demonstration watched':'Not started';}
+
+// Works for old records too, which have no status of their own.
+function statusOf(r){
+  if(!r.reviews.length&&r.items.some(c=>c.label.includes('instructor should review')))return'NEEDS_REVIEW';
+  return finalResult(r)==='Pass'?'COMPLETED':'INCORRECT';
+}
+function taskState(id){
+  const past=S.records.filter(r=>r.task===id),on=S.active?.task===id;
+  return{attempts:past.length+(on?1:0),status:on?'IN_PROGRESS':past.length?statusOf(past.at(-1)):'NOT_STARTED'};
+}
+// Live progress. Not shown in Assessment, which gives no hints.
+function progress(){
+  if(!S?.active||DEMO||WS!==S.attempt)return;
+  const r=assess(taskBy(S.active.task)),done=S.active.done||={};
+  r.items.forEach(c=>{if(c.ok)done[c.label]||=Date.now();else delete done[c.label];});
+  const el=$('#prog');
+  if(el)el.textContent=S.active.mode==='assessment'?'':` · ${r.items.filter(c=>c.ok).length} of ${r.items.length} verified`+(r.status==='INCORRECT'?' · needs correction':'');
+}
+addEventListener('pps-change',()=>queueMicrotask(progress));
 
 /* ---------- sessions and task bar ---------- */
 let DEMO=null;
 function useWS(ws){closeAll();WS=ws;}
 function record(extra){
   const a=S.active,t=taskBy(a.task);
-  S.records.push({id:uid(),task:t.id,title:t.title,version:VERSION_T,mode:a.mode,learner:S.name,learnerId:S.id,brief:t.brief,hints:a.hints,started:a.started,submitted:Date.now(),work:clone(S.attempt),reviews:[],...extra});
+  S.records.push({id:uid(),task:t.id,title:t.title,version:t.version||VERSION_T,attempt:S.records.filter(r=>r.task===t.id).length+1,mode:a.mode,learner:S.name,learnerId:S.id,brief:t.brief,hints:a.hints,started:a.started,submitted:Date.now(),work:clone(S.attempt),reviews:[],...extra});
 }
 async function start(id,mode){
   const t=taskBy(id);
@@ -176,7 +239,7 @@ function quit(){
 async function submit(){
   const t=taskBy(S.active.task);
   if(!await modal('Submit for marking?',h('p',null,'Only saved files and sent messages are marked.'),'Submit'))return;
-  const r=assess(t);record(r);const rec=S.records.at(-1);S.active=null;S.attempt=null;useWS(S.free);save();drawBar();openApp('portfolio',rec.id);note(r.pass?'Passed: '+r.score+'%':'Not yet: '+r.score+'%');
+  const r=assess(t),done=S.active.done||{};r.items.forEach(c=>{if(c.ok)c.completedAt=done[c.label]||Date.now();});record(r);const rec=S.records.at(-1);S.active=null;S.attempt=null;useWS(S.free);save();drawBar();openApp('portfolio',rec.id);note(r.pass?'Passed: '+r.score+'%':'Not yet: '+r.score+'%');
 }
 function drawBar(){
   const bar=$('#bar');bar.className=S.active||DEMO?'on':'';bar.replaceChildren();
@@ -188,10 +251,11 @@ function drawBar(){
   }
   if(!S.active)return;
   const t=taskBy(S.active.task),m=S.active.mode;
-  bar.append(h('span',{class:'grow'},h('b',null,m.toUpperCase()+': '),t.title),
+  bar.append(h('span',{class:'grow'},h('b',null,m.toUpperCase()+': '),t.title,h('span',{id:'prog','aria-live':'polite'})),
     btn('Brief',()=>modal(t.title,h('div',null,h('p',null,t.brief),h('h3',null,'Marked on'),h('ul',null,t.criteria.map(c=>h('li',null,`${c.label} (${c.points})`)))),'Close')),
     m==='guided'?btn('Instructor',instructor):null,
     btn('Submit',submit,'primary'),btn('Quit',async()=>{if(await modal('Quit task?',h('p',null,m==='assessment'?'This is recorded as an abandoned assessment.':'This attempt is discarded.'),'Quit'))quit();}));
+  progress();
 }
 function stepDemo(){
   const d=DEMO;if(!d)return;
@@ -210,12 +274,13 @@ function instructor(){
   const q=h('input',{placeholder:'Ask a question…',style:'width:100%'}),ans=h('p',{style:'white-space:pre-wrap'});
   const askAI=async()=>{
     const question=q.value.trim();if(!question)return;
-    const task=t.brief,missing=miss.map(m=>m.label).join('; ');
+    const now=assess(t),task=t.brief,left=now.items.filter(c=>!c.ok),ok=now.items.filter(c=>c.ok);
+    const missing=`Checked by the app: ${ok.length} of ${now.items.length} done. NOT DONE: ${left.map(c=>c.label+(c.actual?' ['+c.actual+']':'')).join('; ')||'none'}. DONE: ${ok.map(c=>c.label).join('; ')||'none'}.`;
     const post=(url,headers,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},signal:AbortSignal.timeout(60000),body:JSON.stringify(body)});
     ans.textContent='Thinking…';
     try{
       if(CLOUD_URL&&S.code){
-        const res=await post(CLOUD_URL.replace(/\/$/,'')+'/hint',{'X-Class-Code':S.code},{task,missing,question}),d=await res.json();
+        const res=await post(CLOUD_URL.replace(/\/$/,'')+'/hint',{'X-Class-Code':S.code},{task,missing:missing.slice(0,1900),question}),d=await res.json();
         ans.textContent=res.ok?d.answer:d.error+'\n\n'+t.concept;
       }else if(S.ai?.url){
         const res=await post(S.ai.url.replace(/\/$/,'')+'/api/generate',{},{model:S.ai.model,stream:false,prompt:`You are a patient computer literacy instructor. Give a hint, not the finished answer.\nTask: ${task}\nStill missing: ${missing}\nQuestion: ${question}`});
@@ -224,7 +289,7 @@ function instructor(){
     }catch{ans.textContent='The AI instructor is not reachable.\n\n'+t.concept;}
   };
   modal('Instructor',h('div',null,h('p',null,t.concept),h('p',null,`${r.items.length-miss.length} of ${r.items.length} items complete.`),
-    next?h('div',{class:'panel'},h('b',null,'Next: '+next.label),h('p',null,next.hint),fails[next.label]>2?h('p',{class:'warn'},'Take it one small step: do only this item, then ask again. You can also watch the demonstration after leaving the task.'):null)
+    next?h('div',{class:'panel'},h('b',null,'Next: '+next.label),h('p',null,next.hint),next.actual?h('p',{class:'mute'},'Now: '+next.actual):null,fails[next.label]>2?h('p',{class:'warn'},'Take it one small step: do only this item, then ask again. You can also watch the demonstration after leaving the task.'):null)
       :h('p',{class:'pass'},'Everything checks out. Submit when ready.'),
     q,h('small',null,'Adults (18+) only. Questions go to Google Gemini and may be reviewed. Do not type names or personal details.'),h('div',{class:'btns'},btn('Ask',askAI)),ans),'Close');
 }
@@ -234,13 +299,13 @@ APPS.learn={name:'Training',glyph:'★',render(root){
   const nextT=TASKS.find(t=>!passed(t.id,'assessment'));
   root.append(h('div',{class:'scroll'},h('h2',null,'Don’t tell us you know computers. Show us what you can do with them.'),
     h('p',{class:'mute'},nextT?'Recommended next: '+nextT.title:'All tasks passed independently.'),
-    TASKS.map(t=>h('div',{class:'panel'},h('b',null,t.title),h('div',{class:passed(t.id,'assessment')?'pass':'mute'},level(t.id)),h('p',null,t.brief),
+    TASKS.map(t=>h('div',{class:'panel'},h('b',null,t.title),h('div',{class:passed(t.id,'assessment')?'pass':'mute'},level(t.id)),h('small',{class:'mute'},`${taskState(t.id).status} · attempts: ${taskState(t.id).attempts}`),h('p',null,t.brief),
       h('div',{class:'btns'},[['demo','Demonstration'],['guided','Guided'],['practice','Practice'],['assessment','Assessment']].map(([m,l])=>btn(l,()=>start(t.id,m),m==='assessment'?'violet':'')))))));
 }};
 const when=t=>new Date(t).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'});
 const workSummary=ws=>{const saved=WS;WS=ws;const out=[...FS.live().filter(x=>x.id!=='root').map(x=>FS.path(x.id)),...ws.mail.list.filter(m=>m.box==='Sent').map(m=>`Sent → ${m.to}: ${m.subject}`)];WS=saved;return out.sort();};
 function report(r){
-  return ['PIXELPROTECH SKILLS — ASSESSMENT RECORD',`Learner: ${r.learner} (${r.learnerId})`,`Task: ${r.title} v${r.version} — ${r.mode}`,`Started: ${when(r.started)}`,`Submitted: ${when(r.submitted)}`,`Automatic score: ${r.score}%  Result: ${finalResult(r)}  Hints: ${r.hints}`,'',...r.items.map(c=>`${c.ok?'[x]':'[ ]'} ${c.label} (${c.points})`),'',...r.reviews.map(v=>`Review ${when(v.t)} by ${v.by}: ${v.result} — ${v.reason}`),'',"Files and messages submitted:",...workSummary(r.work)].join('\n');
+  return ['PIXELPROTECH SKILLS — ASSESSMENT RECORD','Practice evidence stored on the learner device. Not tamper-proof certification.',`Status: ${statusOf(r)}`,`Learner: ${r.learner} (${r.learnerId})`,`Task: ${r.title} v${r.version} — ${r.mode}`,`Started: ${when(r.started)}`,`Submitted: ${when(r.submitted)}`,`Automatic score: ${r.score}%  Result: ${finalResult(r)}  Hints: ${r.hints}`,'',...r.items.map(c=>`${c.ok?'[x]':'[ ]'} ${c.label} (${c.points})`+(c.expected?`\n    Expected: ${c.expected}\n    Actual: ${c.actual}`:'')),'',...r.reviews.map(v=>`Review ${when(v.t)} by ${v.by}: ${v.result} — ${v.reason}`),'',"Files and messages submitted:",...workSummary(r.work)].join('\n');
 }
 async function review(r){
   if(!S.pin)return note('Set an instructor PIN in Settings first');
@@ -254,8 +319,8 @@ APPS.portfolio={name:'Portfolio',glyph:'✓',render(root,st){
   if(st.arg){st.id=st.arg;st.arg=null;}
   const r=S.records.find(x=>x.id===st.id),again=()=>draw('portfolio');
   if(r){root.append(h('div',{class:'scroll'},btn('‹ All records',()=>{st.id=null;again();}),h('h2',null,r.title),
-    h('p',{class:finalResult(r)==='Pass'?'pass':'fail'},`${finalResult(r)} · ${r.score}% · ${r.mode}`),h('p',{class:'mute'},when(r.submitted)+(r.hints?` · ${r.hints} hint(s)`:'')),
-    r.items.map(c=>h('div',{class:'row'},h('span',{class:c.ok?'pass':'fail'},c.ok?'✓':'✕'),h('span',{class:'grow'},c.label,!c.ok&&r.mode!=='assessment'?h('div',{class:'mute'},c.hint):null),h('small',null,c.points))),
+    h('p',{class:finalResult(r)==='Pass'?'pass':'fail'},`${finalResult(r)} · ${r.score}% · ${r.mode}`),h('p',{class:'mute'},when(r.submitted)+(r.hints?` · ${r.hints} hint(s)`:'')),h('p',null,`Status: ${statusOf(r)}`+(r.attempt?` · attempt ${r.attempt}`:'')),h('p',{class:'warn'},'Practice evidence stored on this device. Not tamper-proof certification.'),
+    r.items.map(c=>h('div',{class:'row'},h('span',{class:c.ok?'pass':'fail'},c.ok?'✓':'✕'),h('span',{class:'grow'},c.label,c.expected?h('div',{class:'mute'},`Expected: ${c.expected}`):null,c.actual?h('div',{class:'mute'},`Actual: ${c.actual}`):null,c.completedAt?h('div',{class:'mute'},`Completed: ${when(c.completedAt)}`):null,!c.ok&&r.mode!=='assessment'?h('div',{class:'mute'},c.hint):null),h('small',null,c.points))),
     h('h3',null,'Submitted work'),h('ul',null,workSummary(r.work).map(x=>h('li',null,x))),
     r.reviews.map(v=>h('div',{class:'panel'},`${v.result} — ${v.reason}`,h('div',{class:'mute'},`${v.by}, ${when(v.t)}`))),
     h('div',{class:'btns'},btn('Instructor review',()=>review(r)),btn('Download record',()=>download(`record-${r.task}-${r.id}.txt`,report(r))))));return;}

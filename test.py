@@ -25,6 +25,23 @@ with sync_playwright() as p:
     check('typed-in answers rejected',pg.evaluate("""()=>{const d={cells:{B2:'4',C2:'250',D2:'=1000'}};return !follows(d,'D2',e=>e('B2')*e('C2'))}"""))
     check('formula library',pg.evaluate("""()=>{const v=evaluator({A1:'10',A2:'20',A3:'Paid',B1:'=SUM(A1:A2)',B2:'=AVERAGE(A1:A2)',B3:'=IF(B1>25,"Y","N")',B4:'=COUNTIF(A1:A3,">15")',B5:'=SUMIF(A1:A2,">15")',B6:'=ROUND(10/3,2)',B7:'=COUNTA(A1:A3)',B8:'=1/0',B9:'=B9',C1:'=$A$1*2'});
       return [1,2,3,4,5,6,7,8,9].map(i=>v('B'+i)).join()==='30,15,Y,1,20,3.33,3,#DIV/0!,#CYCLE!'&&v('C1')===20&&shiftFormula('=A1+$B$1',1,0)==='=A2+$B$1'}"""))
+    # client records: ten separate checks against the real folders
+    R="()=>{const r=assess(TASKS[0]);return r}"
+    def run(js): return pg.evaluate("()=>{useWS(newWorkspace());const t=TASKS[0];"+js+";const r=assess(t);useWS(S.free);return r}")
+    solve="t.demo.forEach(s=>s[1]());closeAll()"
+    r=run("0"); check('ten checks, none credited at start',len(r['items'])==10 and not any(c['ok'] for c in r['items']) and r['status']=='NOT_STARTED')
+    r=run(solve); check('all ten verified',sum(c['ok'] for c in r['items'])==10 and r['status']=='COMPLETED')
+    r=run("FS.add('root','INVOICES','dir')"); check('wrong folder place named',r['items'][1]['status']=='INCORRECT' and 'Wrong place' in r['items'][1]['actual'])
+    r=run("FS.add('root','CLIENT RECORD','dir')"); check('misspelling named',not r['items'][0]['ok'] and 'Spelling' in r['items'][0]['actual'])
+    r=run("FS.add('root','client records','dir')"); check('wrong capitals fail',not r['items'][0]['ok'] and r['status']=='INCORRECT')
+    r=run(solve+";FS.trash(at('CLIENT RECORDS/REPORTS/monthly-report.txt').id)"); check('missing file named and fails',not r['pass'] and r['items'][7]['actual']=='Missing')
+    r=run(solve+";FS.copy(at('CLIENT RECORDS/INVOICES/invoice-1042.txt').id,at('Downloads').id)"); check('duplicate named and fails',not r['pass'] and 'Duplicates' in r['items'][9]['actual'])
+    check('old record still readable',pg.evaluate("""()=>{S.records.push({id:'old',task:'folders',title:'Old',version:1,mode:'practice',learner:'L',learnerId:'x',hints:0,started:1,submitted:2,work:newWorkspace(),reviews:[],pass:true,score:100,items:[{label:'a',points:10,ok:true}]});openApp('portfolio','old');const ok=statusOf(S.records.at(-1))==='COMPLETED'&&report(S.records.at(-1)).includes('[x] a');S.records.pop();closeAll();return ok}"""))
+    pg.evaluate("start('folders','guided')"); pg.wait_for_timeout(300)
+    pg.evaluate("FS.add('root','CLIENT RECORDS','dir')"); pg.wait_for_timeout(100)
+    check('progress updates at once',pg.locator('#prog').inner_text().strip().startswith('· 1 of 10'))
+    pg.evaluate("quit();closeAll()")
+    z=pg.evaluate("()=>{useWS(newWorkspace());const r=assess(TASKS[5]);useWS(S.free);return r.score}"); check('phishing gives no credit for doing nothing',z==0)
     # real taps: create a folder, then do a phishing assessment through the interface
     pg.get_by_role('button',name='File Desk').first.click(); pg.get_by_role('button',name='+ Folder').click()
     pg.locator('#dlg input').fill('Tap Test'); pg.locator('#dlg button[type=submit]').click()
