@@ -237,7 +237,34 @@ function closeAll(){Object.keys(WINS).forEach(closeApp);}
 function drawDock(){
   $('#dock').replaceChildren(btn('⌂ Desktop',()=>{Object.values(WINS).forEach(w=>w.el.style.display='none');drawDock();},'violet'),
     ...Object.entries(WINS).map(([id,w])=>btn(APPS[id].name,()=>{w.el.style.display='';focusWin(id);},w.el.style.display!=='none'&&w.el.classList.contains('active')?'on':'')));
+  drawDesk();
+}
+const ICONS={
+  files:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 11h18"/>',
+  docs:'<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  sheets:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M3 15h18M10 4v16"/>',
+  present:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v3M8 21l4-2 4 2M10 8l5 2-5 2z"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/>',
+  web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  lab:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  learn:'<path d="m12 4 10 5-10 5L2 9z"/><path d="M6 11v5c3 3 9 3 12 0v-5M22 9v6"/>',
+  portfolio:'<circle cx="12" cy="9" r="6"/><path d="m9 9 2 2 4-4M8 14l-2 7 6-3 6 3-2-7"/>',
+  settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
+};
+function hero(){
+  const done=TASKS.filter(t=>passed(t.id,'assessment')).length,next=TASKS.find(t=>!passed(t.id,'assessment')),hr=new Date().getHours();
+  return h('section',{class:'hero'},
+    h('div',{class:'tiles','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i')),
+    h('small',null,hr<12?'Good morning':hr<18?'Good afternoon':'Good evening'),
+    h('h1',null,S.name),
+    h('p',null,next?'Next: '+next.title:'Every task passed. Excellent work.'),
+    h('div',{class:'meter',role:'img','aria-label':`${done} of ${TASKS.length} tasks passed`},h('b',{style:`width:${done/TASKS.length*100}%`})),
+    h('div',{class:'herofoot'},h('small',null,`${done} of ${TASKS.length} skills proven`),btn('Continue →',()=>openApp('learn'),'primary')));
 }
 function drawDesk(){
-  $('#icons').replaceChildren(...Object.entries(APPS).map(([id,a])=>h('button',{class:'app',type:'button',onclick:()=>openApp(id)},h('span',{class:'glyph'},a.glyph),a.name)));
+  if(!S)return;
+  $('#icons').replaceChildren(hero(),...Object.entries(APPS).map(([id,a])=>{
+    const g=h('span',{class:'glyph','aria-hidden':'true'});
+    g.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[id]}</svg>`;
+    return h('button',{class:'app',type:'button',onclick:()=>openApp(id)},g,a.name);}));
 }
