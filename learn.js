@@ -226,7 +226,7 @@ function instructor(){
   modal('Instructor',h('div',null,h('p',null,t.concept),h('p',null,`${r.items.length-miss.length} of ${r.items.length} items complete.`),
     next?h('div',{class:'panel'},h('b',null,'Next: '+next.label),h('p',null,next.hint),fails[next.label]>2?h('p',{class:'warn'},'Take it one small step: do only this item, then ask again. You can also watch the demonstration after leaving the task.'):null)
       :h('p',{class:'pass'},'Everything checks out. Submit when ready.'),
-    q,h('small',null,'Questions go to an AI service. Do not type names or personal details.'),h('div',{class:'btns'},btn('Ask',askAI)),ans),'Close');
+    q,h('small',null,'Adults (18+) only. Questions go to Google Gemini and may be reviewed. Do not type names or personal details.'),h('div',{class:'btns'},btn('Ask',askAI)),ans),'Close');
 }
 
 /* ---------- Training, Portfolio, Settings ---------- */

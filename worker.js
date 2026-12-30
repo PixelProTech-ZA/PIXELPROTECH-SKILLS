@@ -21,7 +21,7 @@ export default{
     try{
       const res=await fetch(env.AI_URL,{method:'POST',signal:AbortSignal.timeout(25000),
         headers:{'Authorization':'Bearer '+env.AI_API_KEY,'Content-Type':'application/json'},
-        body:JSON.stringify({model:env.AI_MODEL,max_completion_tokens:900,temperature:0.3,reasoning_effort:'low',include_reasoning:false,messages:[
+        body:JSON.stringify({model:env.AI_MODEL,reasoning_effort:'low',messages:[
           {role:'system',content:'You are a patient computer literacy instructor in a practice app called PixelProTech Skills. Give a short hint in plain language, under 90 words. Never give the finished answer. Only help with computer skills and the current task. You cannot see the learner\'s screen, so never claim something is done.'},
           {role:'user',content:`Task: ${str(d.task,1200)}\nNot yet complete: ${str(d.missing,800)}\nLearner asks: ${question}`}]})});
       if(!res.ok){console.log('provider status',res.status);return reply(502,{error:'The AI service is unavailable right now.'});}

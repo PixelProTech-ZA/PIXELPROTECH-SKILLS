@@ -21,11 +21,13 @@ Open https://pixelprotech-za.github.io/pixelprotech-skills/ in Chrome on Android
 then ⋮ > Add to Home screen > Install.
 
 ## AI instructor on Cloudflare (run in this folder, needs Node)
-Get a free key at console.groq.com. Never put it in a file or a chat.
+Get a free key at aistudio.google.com. Never put it in a file or a chat.
+Google's Gemini API terms: not for apps used by anyone under 18, and no personal information
+on the free tier. Leave the AI off for classes with minors.
 
     npx wrangler login
     npx wrangler deploy                    # note the https://...workers.dev address
-    npx wrangler secret put AI_API_KEY     # paste the Groq key when asked
+    npx wrangler secret put AI_API_KEY     # paste the Gemini key when asked
     openssl rand -hex 4                    # make a class code
     npx wrangler secret put CLASS_CODE     # paste that code
     sed -i "s|^const CLOUD_URL=.*|const CLOUD_URL='https://YOUR-WORKER.workers.dev';|" config.js

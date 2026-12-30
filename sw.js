@@ -1,5 +1,5 @@
 // Bump VERSION on every release so installed phones pick up the new files.
-const VERSION='pps-v2';
+const VERSION='pps-v3';
 const FILES=['./','index.html','styles.css','config.js','core.js','apps.js','learn.js','manifest.webmanifest','logo.png','director.jpg','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('pps-')&&x!==VERSION).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
