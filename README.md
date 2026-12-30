@@ -20,8 +20,23 @@ This publishes the files, including the director photo, to a public repo.
 Open https://pixelprotech-za.github.io/pixelprotech-skills/ in Chrome on Android,
 then ⋮ > Add to Home screen > Install.
 
+## AI instructor on Cloudflare (run in this folder, needs Node)
+Get a free key at console.groq.com. Never put it in a file or a chat.
+
+    npx wrangler login
+    npx wrangler deploy                    # note the https://...workers.dev address
+    npx wrangler secret put AI_API_KEY     # paste the Groq key when asked
+    openssl rand -hex 4                    # make a class code
+    npx wrangler secret put CLASS_CODE     # paste that code
+    sed -i "s|^const CLOUD_URL=.*|const CLOUD_URL='https://YOUR-WORKER.workers.dev';|" config.js
+    git add . && git commit -m "Add AI instructor" && git push
+
+If your site is not on pixelprotech-za.github.io, change ALLOWED_ORIGIN in wrangler.toml
+and deploy again. In the app: Settings > Class code. The instructor appears in Guided mode.
+Test the Worker offline: `node test-worker.mjs`
+
 ## Release an update
-Change VERSION in sw.js (pps-v1 to pps-v2), then:
+Change VERSION in sw.js (for example pps-v2 to pps-v3), then:
 
     git add . && git commit -m "Update" && git push
 
@@ -35,4 +50,4 @@ portfolio, instructor review, rule-based instructor with optional Ollama.
 - Tamper-proof records: everything is stored on the learner's device
 - Archive compress/extract, .docx/.xlsx/.pptx import and export, spelling checks
 - Charts in Present
-- Hosted AI providers (only local Ollama; from another origin set OLLAMA_ORIGINS)
+- Separate key per learner (one shared class code). Local Ollama needs OLLAMA_ORIGINS set

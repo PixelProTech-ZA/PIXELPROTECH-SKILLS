@@ -1,0 +1,17 @@
+name = "pps-instructor"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Your site's origin only: no repo name and no trailing slash.
+ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"
+AI_URL = "https://api.groq.com/openai/v1/chat/completions"
+AI_MODEL = "openai/gpt-oss-20b"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2601"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

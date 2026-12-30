@@ -209,18 +209,24 @@ function instructor(){
   const next=miss[0],fails=S.active.fails||={};if(next){fails[next.label]=(fails[next.label]||0)+1;S.active.hints++;save();}
   const q=h('input',{placeholder:'Ask a question…',style:'width:100%'}),ans=h('p',{style:'white-space:pre-wrap'});
   const askAI=async()=>{
-    if(!q.value.trim())return;
-    if(!S.ai?.url){ans.textContent=t.concept+'\n\nFor your own questions, connect a local Ollama model in Settings.';return;}
+    const question=q.value.trim();if(!question)return;
+    const task=t.brief,missing=miss.map(m=>m.label).join('; ');
+    const post=(url,headers,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},signal:AbortSignal.timeout(60000),body:JSON.stringify(body)});
     ans.textContent='Thinking…';
-    try{const res=await fetch(S.ai.url.replace(/\/$/,'')+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(60000),
-      body:JSON.stringify({model:S.ai.model,stream:false,prompt:`You are a patient computer literacy instructor. Give a hint, not the finished answer.\nTask: ${t.brief}\nStill missing: ${miss.map(m=>m.label).join('; ')}\nQuestion: ${q.value}`})});
-      if(!res.ok)throw 0;ans.textContent=(await res.json()).response;}
-    catch{ans.textContent='The AI model is not reachable.\n\n'+t.concept;}
+    try{
+      if(CLOUD_URL&&S.code){
+        const res=await post(CLOUD_URL.replace(/\/$/,'')+'/hint',{'X-Class-Code':S.code},{task,missing,question}),d=await res.json();
+        ans.textContent=res.ok?d.answer:d.error+'\n\n'+t.concept;
+      }else if(S.ai?.url){
+        const res=await post(S.ai.url.replace(/\/$/,'')+'/api/generate',{},{model:S.ai.model,stream:false,prompt:`You are a patient computer literacy instructor. Give a hint, not the finished answer.\nTask: ${task}\nStill missing: ${missing}\nQuestion: ${question}`});
+        if(!res.ok)throw 0;ans.textContent=(await res.json()).response;
+      }else ans.textContent=t.concept+'\n\nFor your own questions, enter the class code in Settings.';
+    }catch{ans.textContent='The AI instructor is not reachable.\n\n'+t.concept;}
   };
   modal('Instructor',h('div',null,h('p',null,t.concept),h('p',null,`${r.items.length-miss.length} of ${r.items.length} items complete.`),
     next?h('div',{class:'panel'},h('b',null,'Next: '+next.label),h('p',null,next.hint),fails[next.label]>2?h('p',{class:'warn'},'Take it one small step: do only this item, then ask again. You can also watch the demonstration after leaving the task.'):null)
       :h('p',{class:'pass'},'Everything checks out. Submit when ready.'),
-    q,h('div',{class:'btns'},btn('Ask',askAI)),ans),'Close');
+    q,h('small',null,'Questions go to an AI service. Do not type names or personal details.'),h('div',{class:'btns'},btn('Ask',askAI)),ans),'Close');
 }
 
 /* ---------- Training, Portfolio, Settings ---------- */
@@ -274,19 +280,19 @@ APPS.settings={name:'Settings',glyph:'⛭',render(root){
   const imp=h('input',{type:'file',accept:'.json',hidden:true,onchange:async e=>{
     try{const d=JSON.parse(await e.target.files[0].text());if(d.app!=='pps'||!d.learner?.free?.nodes?.root||!Array.isArray(d.learner.records))throw 0;
       if(!await modal('Restore backup?',h('p',null,'This adds it as a separate learner.'),'Restore'))return;
-      const L=d.learner;L.id=uid();L.name+=' (restored)';L.active=L.attempt=null;L.ai=null;L.pin=S.pin;await DB.set('learner:'+L.id,L);META.list.push({id:L.id,name:L.name});await switchLearner(L.id);openApp('settings');}
+      const L=d.learner;L.id=uid();L.name+=' (restored)';L.active=L.attempt=null;L.ai=null;L.code='';L.pin=S.pin;await DB.set('learner:'+L.id,L);META.list.push({id:L.id,name:L.name});await switchLearner(L.id);openApp('settings');}
     catch{note('That is not a valid backup file');}}});
   root.append(h('div',{class:'scroll'},
     h('h3',null,'Learner'),h('select',{'aria-label':'Current learner',onchange:async e=>{await switchLearner(e.target.value);openApp('settings');}},META.list.map(l=>h('option',{value:l.id,selected:l.id===S.id},l.name))),
     h('div',{class:'btns'},btn('Rename',async()=>{const n=await ask('Learner name',S.name);if(n){S.name=n;META.list.find(l=>l.id===S.id).name=n;await DB.set('meta',META);save();again();}}),
       btn('New learner',async()=>{const n=await ask('New learner name');if(n){const id=uid();META.list.push({id,name:n});await switchLearner(id,n);openApp('settings');}})),
-    h('h3',null,'Backup'),h('div',{class:'btns'},btn('Export backup',()=>download('pps-backup.json',JSON.stringify({app:'pps',learner:{...S,pin:'',ai:null}}),'application/json')),btn('Restore backup',()=>imp.click()),imp,
+    h('h3',null,'Backup'),h('div',{class:'btns'},btn('Export backup',()=>download('pps-backup.json',JSON.stringify({app:'pps',learner:{...S,pin:'',ai:null,code:''}}),'application/json')),btn('Restore backup',()=>imp.click()),imp,
       btn('Reset practice desktop',async()=>{if(S.active)return note('Finish the task first');if(await modal('Reset?',h('p',null,'Your free-practice files and mail are replaced. Assessment records stay.'),'Reset')){S.free=newWorkspace();useWS(S.free);save();openApp('settings');}})),
     h('h3',null,'Instructor'),h('div',{class:'btns'},btn(S.pin?'Change PIN':'Set PIN',async()=>{
       if(S.pin){const old=await ask('Current PIN');if(old===null||await hash(old)!==S.pin)return note('Wrong PIN');}
       const p=await ask('New instructor PIN (4 or more characters)');if(p&&p.length>=4){S.pin=await hash(p);save();again();note('PIN saved');}})),
     h('p',{class:'mute'},'Records live on this device. The PIN deters casual changes but is not tamper-proof.'),
-    h('h3',null,'AI instructor (optional)'),h('label',{class:'field'},'Ollama address',h('input',{value:S.ai?.url||'',placeholder:'http://localhost:11434',onchange:e=>{S.ai={...S.ai,url:e.target.value.trim(),model:S.ai?.model||'llama3.2'};save();}})),
+    h('h3',null,'AI instructor (optional)'),h('label',{class:'field'},'Class code',h('input',{type:'password',value:S.code||'',autocomplete:'off',onchange:e=>{S.code=e.target.value.trim();save();note('Class code saved');}})),h('label',{class:'field'},'Ollama address',h('input',{value:S.ai?.url||'',placeholder:'http://localhost:11434',onchange:e=>{S.ai={...S.ai,url:e.target.value.trim(),model:S.ai?.model||'llama3.2'};save();}})),
     h('label',{class:'field'},'Model',h('input',{value:S.ai?.model||'llama3.2',onchange:e=>{S.ai={...S.ai,model:e.target.value.trim()};save();}})),
     installEvt?[h('h3',null,'Install'),btn('Install on this device',async()=>{installEvt.prompt();await installEvt.userChoice;installEvt=null;again();},'primary')]:null,
     h('h3',null,'About'),h('div',{class:'panel director'},h('img',{src:'director.jpg',alt:'Lindokuhle Rojas Mabika'}),h('div',null,h('img',{src:'icon-192.png',alt:'PixelProTech logo',style:'width:72px;height:72px;border:0'}),h('h2',null,'Lindokuhle Rojas Mabika'),h('p',{class:'pass'},'Founder & Director'),h('p',null,'PixelProTech Solutions (Pty) Ltd'),h('small',null,'Reg 2026/622131/07 · Centurion, Gauteng'))),

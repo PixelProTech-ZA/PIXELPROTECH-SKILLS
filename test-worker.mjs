@@ -1,0 +1,20 @@
+// node test-worker.mjs  (no network: the AI provider is faked)
+import{readFileSync}from'node:fs';
+const src=readFileSync(new URL('./worker.js',import.meta.url),'utf8');
+const{default:w}=await import('data:text/javascript,'+encodeURIComponent(src));
+let sent,bad=0,limited=false;
+globalThis.fetch=async(u,o)=>{sent=o;return Response.json({choices:[{message:{content:'Try the + Folder button.'}}]});};
+const env={ALLOWED_ORIGIN:'https://site.test',AI_API_KEY:'secret-key',CLASS_CODE:'abc123',AI_URL:'https://ai.test',AI_MODEL:'m',LIMITER:{limit:async()=>({success:!limited})}};
+const call=(body,h={},method='POST')=>w.fetch(new Request('https://w.test/hint',{method,headers:{Origin:'https://site.test','X-Class-Code':'abc123',...h},body:method==='POST'?body:undefined}),env);
+const check=(n,ok)=>{console.log((ok?'PASS ':'FAIL ')+n);if(!ok)bad++;};
+const good=JSON.stringify({task:'t',missing:'m',question:'How?'});
+let r=await call(good);const text=await r.text();
+check('answers with the right code',r.status===200&&text.includes('+ Folder'));
+check('key goes to provider only',sent.headers.Authorization==='Bearer secret-key'&&!text.includes('secret-key'));
+check('wrong code refused',(await call(good,{'X-Class-Code':'nope'})).status===401);
+check('other website refused',(await call(good,{Origin:'https://evil.test'})).status===403);
+check('preflight allowed',(await call(null,{},'OPTIONS')).status===204);
+check('long input refused',(await call('x'.repeat(5000))).status===413);
+check('empty question refused',(await call('{}')).status===400);
+limited=true;check('rate limit applies',(await call(good)).status===429);
+process.exit(bad?1:0);

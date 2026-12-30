@@ -1,0 +1,2 @@
+// Address of your Cloudflare Worker. This is public; keys are never stored here.
+const CLOUD_URL='';
